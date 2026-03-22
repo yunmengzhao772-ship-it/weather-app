@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>天气系统</title>
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#667eea">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="天气查询">
+  <link rel="apple-touch-icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌤️</text></svg>">
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;700&display=swap" rel="stylesheet">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: 'Noto Sans SC', -apple-system, BlinkMacSystemFont, sans-serif; min-height: 100vh; transition: background 1s ease; }
+
+    /* 安装提示条 */
+    .install-bar {
+      position: fixed; top: 0; left: 0; right: 0;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: #fff; padding: 12px 20px;
+      display: none; justify-content: space-between; align-items: center;
+      z-index: 1000; box-shadow: 0 2px 10px rgba(0,0,0,0.2);
+    }
+    .install-bar.show { display: flex; }
+    .install-bar-text { font-size: 14px; }
+    .install-btn {
+      background: rgba(255,255,255,0.2); border: 1px solid rgba(255,255,255,0.4);
+      color: #fff; padding: 6px 16px; border-radius: 20px; font-size: 13px; cursor: pointer; margin-left: 12px;
+    }
+    .close-btn { background: none; border: none; color: #fff; font-size: 20px; cursor: pointer; margin-left: 8px; opacity: 0.7; }
+
+    .container { max-width: 900px; margin: 0 auto; padding: 40px 20px; position: relative; z-index: 1; }
+    .search-section { text-align: center; margin-bottom: 40px; }
+    .search-title { font-size: 32px; font-weight: 700; color: #fff; margin-bottom: 24px; text-shadow: 0 2px 20px rgba(0, 0, 0, 0.3); }
+    .search-box { display: flex; max-width: 500px; margin: 0 auto; background: rgba(255, 255, 255, 0.95); border-radius: 50px; padding: 6px; box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2); }
+    .search-input { flex: 1; border: none; background: transparent; padding: 12px 24px; font-size: 16px; outline: none; font-family: inherit; }
+    .search-btn { width: 48px; height: 48px; border: none; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); border-radius: 50%; color: #fff; font-size: 20px; cursor: pointer; transition: transform 0.2s, box-shadow 0.2s; }
+    .search-btn:hover { transform: scale(1.05); box-shadow: 0 4px 20px rgba(102, 126, 234, 0.5); }
+
+    .weather-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 20px; }
+    .card { background: rgba(255, 255, 255, 0.95); border-radius: 20px; padding: 24px; box-shadow: 0 8px 32px rgba(0, 0, 0, 0.15); backdrop-filter: blur(10px); }
+    .card-title { font-size: 14px; color: #666; margin-bottom: 16px; display: flex; align-items: center; gap: 8px; }
+    .card-title .icon { font-size: 18px; }
+
+    .main-weather { grid-column: 1 / -1; text-align: center; padding: 40px 24px; }
+    .city-name { font-size: 28px; font-weight: 700; color: #333; margin-bottom: 8px; }
+    .weather-desc { font-size: 16px; color: #666; margin-bottom: 16px; }
+    .temperature { font-size: 72px; font-weight: 300; color: #333; line-height: 1; margin-bottom: 8px; }
+    .temperature span { font-size: 36px; vertical-align: top; }
+    .feels-like { font-size: 14px; color: #888; }
+
+    .detail-item { display: flex; justify-content: space-between; align-items: center; padding: 12px 0; border-bottom: 1px solid #f0f0f0; }
+    .detail-item:last-child { border-bottom: none; }
+    .detail-label { color: #666; font-size: 14px; }
+    .detail-value { font-weight: 500; color: #333; font-size: 14px; }
+
+    .dressing-content, .uv-content, .music-content { text-align: center; }
+    .dressing-icon, .music-icon, .uv-icon { font-size: 48px; margin-bottom: 12px; }
+    .dressing-text, .music-name { font-size: 18px; font-weight: 500; color: #333; margin-bottom: 8px; }
+    .dressing-suggestion, .uv-suggestion, .music-suggestions { font-size: 14px; color: #666; line-height: 1.6; }
+    .music-artist { font-size: 14px; color: #888; margin-bottom: 16px; }
+
+    .uv-level { display: inline-block; padding: 8px 20px; border-radius: 20px; font-size: 14px; font-weight: 500; margin-bottom: 12px; }
+    .uv-level.low { background: #e8f5e9; color: #2e7d32; }
+    .uv-level.moderate { background: #fff8e1; color: #f57f17; }
+    .uv-level.high { background: #fff3e0; color: #e65100; }
+    .uv-level.very-high { background: #fce4ec; color: #c62828; }
+    .uv-level.extreme { background: #f3e5f5; color: #6a1b9a; }
+
+    .loading { text-align: center; padding: 60px; color: #fff; }
+    .loading-spinner { width: 48px; height: 48px; border: 3px solid rgba(255, 255, 255, 0.3); border-top-color: #fff; border-radius: 50%; animation: spin 1s linear infinite; margin: 0 auto 16px; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .error-msg { text-align: center; padding: 60px; color: #fff; }
+    .error-msg .icon { font-size: 48px; margin-bottom: 16px; }
+
+    .bg-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 0; transition: opacity 1s ease; }
+    .bg-overlay::before { content: ''; position: absolute; top: 0; left: 0; width: 100%; height: 100%; opacity: 0.6; }
+    .bg-sunny::before { background: linear-gradient(135deg, #667eea 0%, #764ba2 50%, #f093fb 100%); }
+    .bg-cloudy::before { background: linear-gradient(135deg, #606c88 0%, #3f4c6b 50%, #283048 100%); }
+    .bg-rainy::before { background: linear-gradient(135deg, #373b44 0%, #4286f4 50%, #373b44 100%); }
+    .bg-snowy::before { background: linear-gradient(135deg, #e6dada 0%, #274046 50%, #e6dada 100%); }
+    .bg-night::before { background: linear-gradient(135deg, #0f0c29 0%, #302b63 50%, #24243e 100%); }
+
+    .clouds { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; overflow: hidden; }
+    .cloud { position: absolute; background: rgba(255, 255, 255, 0.3); border-radius: 50%; animation: float 20s infinite linear; }
+    @keyframes float { from { transform: translateX(-200px); } to { transform: translateX(calc(100vw + 200px)); } }
+
+    .tip { text-align: center; margin-top: 30px; color: rgba(255,255,255,0.7); font-size: 14px; }
+  </style>
+</head>
+<body>
+  <!-- 安装提示条 -->
+  <div class="install-bar" id="installBar">
+    <span class="install-bar-text">🌤️ 添加到主屏幕更快访问</span>
+    <div>
+      <button class="install-btn" id="installBtn">安装</button>
+      <button class="close-btn" onclick="closeInstallBar()">×</button>
+    </div>
+  </div>
+
+  <div id="bgOverlay" class="bg-overlay bg-sunny"></div>
+  <div class="clouds" id="clouds"></div>
+
+  <div class="container">
+    <div class="search-section">
+      <h1 class="search-title">天气查询</h1>
+      <div class="search-box">
+        <input type="text" class="search-input" id="cityInput" placeholder="输入城市名称，如：北京、上海、London" onkeypress="if(event.key==='Enter') searchWeather()">
+        <button class="search-btn" onclick="searchWeather()">🔍</button>
+      </div>
+    </div>
+    <div id="content">
+      <div class="error-msg">
+        <div class="icon">🌤️</div>
+        <p>输入城市名称开始查询天气</p>
+      </div>
+    </div>
+    <p class="tip">💡 在手机浏览器中打开，点击「···」可添加到主屏幕</p>
+  </div>
+
+  <script>
+    // PWA 安装
+    let deferredPrompt;
+    const installBar = document.getElementById('installBar');
+    const installBtn = document.getElementById('installBtn');
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      setTimeout(() => installBar.classList.add('show'), 2000);
+    });
+
+    installBtn.addEventListener('click', async () => {
+      if (deferredPrompt) {
+        deferredPrompt.prompt();
+        const { outcome } = await deferredPrompt.userChoice;
+        if (outcome === 'accepted') installBar.classList.remove('show');
+        deferredPrompt = null;
+      }
+    });
+
+    function closeInstallBar() { installBar.classList.remove('show'); }
+
+    // 注册 Service Worker
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+    }
+
+    function getWeatherIcon(code) {
+      const m = {0:'☀️',1:'☀️',2:'⛅',3:'☁️',45:'🌫️',48:'🌫️',51:'🌧️',53:'🌧️',55:'🌧️',61:'🌧️',63:'🌧️',65:'🌧️',66:'🌧️',67:'🌧️',71:'🌨️',73:'🌨️',75:'❄️',77:'🌨️',80:'🌧️',81:'🌧️',82:'🌧️',85:'🌨️',86:'❄️',95:'⛈️',96:'⛈️',99:'⛈️'};
+      return m[code] || '🌤️';
+    }
+    function getWeatherDesc(code) {
+      const m = {0:'晴朗',1:'大致晴朗',2:'局部多云',3:'阴天',45:'雾',48:'霜雾',51:'小毛毛雨',53:'中毛毛雨',55:'密集毛毛雨',61:'小雨',63:'中雨',65:'大雨',66:'冻雨',67:'大冻雨',71:'小雪',73:'中雪',75:'大雪',77:'雪粒',80:'小阵雨',81:'中阵雨',82:'大阵雨',85:'小阵雪',86:'大阵雪',95:'雷暴',96:'雷暴+小冰雹',99:'雷暴+大冰雹'};
+      return m[code] || '未知';
+    }
+    function getDressingInfo(temp, c) {
+      const r=[51,53,55,61,63,65,66,67,80,81,82].includes(c), s=[71,73,75,77,85,86].includes(c);
+      if(s) return {icon:'🧥',text:'羽绒服+保暖内衣',sug:'天气寒冷，建议穿厚羽绒服、棉服等保暖衣物，注意防寒防滑。'};
+      if(r) return {icon:'🧥',text:'风衣+雨具',sug:'有降水，建议穿防水外套，随身携带雨具，注意路面湿滑。'};
+      if(temp<=10) return {icon:'🧥',text:'厚外套+保暖内衣',sug:'气温较低，建议穿厚外套、毛衣、保暖内衣，户外活动注意保暖。'};
+      if(temp<20) return {icon:'👕',text:'薄外套+长袖',sug:'气温凉爽，建议穿薄外套、针织衫、长袖T恤，早晚温差大注意添衣。'};
+      if(temp<30) return {icon:'👕',text:'长袖+薄衫',sug:'气温适宜，建议穿长袖、薄T恤、牛仔裤，舒适出行。'};
+      return {icon:'👕',text:'轻薄短袖',sug:'气温炎热，建议穿轻薄短袖、短裤，多补充水分，避免长时间暴晒。'};
+    }
+    function getUVInfo(uv) {
+      if(uv==null) uv=5;
+      if(uv<=2) return {level:'low',text:'弱',sug:'紫外线较弱，户外活动无压力。'};
+      if(uv<=5) return {level:'moderate',text:'中等',sug:'外出时建议戴遮阳帽和太阳镜，涂抹SPF15+防晒霜。'};
+      if(uv<=7) return {level:'high',text:'强',sug:'外出请加强防护，戴遮阳帽、太阳镜，涂抹SPF30+防晒霜。'};
+      if(uv<=10) return {level:'very-high',text:'很强',sug:'尽量避免户外活动，外出必须采取高效防护措施。'};
+      return {level:'extreme',text:'极强',sug:'尽量不要外出，如必须外出请采取最严格的防护措施。'};
+    }
+    function getMusic(c, t) {
+      const r=[51,53,55,61,63,65,66,67,80,81,82].includes(c), s=[71,73,75,77,85,86].includes(c);
+      if(r) return {icon:'🎵',name:'雨天',art:'适合听轻柔的爵士或钢琴曲',songs:['雨夜之歌','Rainy Day','雨的印记']};
+      if(s) return {icon:'🎄',name:'雪景',art:'温馨的圣诞歌曲或古典乐',songs:['雪之梦','Winter Wonderland','卡农']};
+      if(t<=10) return {icon:'☕',name:'暖心时刻',art:'温馨的民谣或轻音乐',songs:['暖茶','Home','安静的午后']};
+      if(t>=30) return {icon:'🌊',name:'清凉一夏',art:'轻快的电子乐或海边风格音乐',songs:['Summer','Ocean Eyes','清凉假期']};
+      return {icon:'🎸',name:'阳光明媚',art:'轻快的流行乐或摇滚',songs:['晴天','Here Comes the Sun','Good Time']};
+    }
+    function getBgClass(c) {
+      const h=new Date().getHours(), n=h<6||h>=19;
+      const r=[51,53,55,61,63,65,66,67,80,81,82,95,96,99].includes(c);
+      const s=[71,73,75,77,85,86].includes(c), cl=[2,3,45,48].includes(c);
+      if(n&&(c===0||c===1)) return 'bg-night';
+      if(r) return 'bg-rainy';
+      if(s) return 'bg-snowy';
+      if(cl) return 'bg-cloudy';
+      return 'bg-sunny';
+    }
+    function createClouds() {
+      const cc=document.getElementById('clouds');
+      cc.innerHTML='';
+      for(let i=0;i<5;i++){
+        const d=document.createElement('div');
+        d.className='cloud';
+        d.style.width=(80+Math.random()*100)+'px';
+        d.style.height=(40+Math.random()*40)+'px';
+        d.style.top=(Math.random()*40)+'%';
+        d.style.animationDuration=(15+Math.random()*15)+'s';
+        d.style.animationDelay=(Math.random()*10)+'s';
+        cc.appendChild(d);
+      }
+    }
+
+    async function searchWeather() {
+      const city=document.getElementById('cityInput').value.trim()||'Beijing';
+      const content=document.getElementById('content');
+      content.innerHTML='<div class="loading"><div class="loading-spinner"></div><p>正在查询天气...</p></div>';
+      try {
+        const gR=await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city)}&count=1`);
+        const gD=await gR.json();
+        if(!gD.results||!gD.results.length) throw new Error('城市未找到');
+        const{latitude,longitude,name,country}=gD.results[0];
+        const wR=await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m,uv_index&daily=uv_index_max&timezone=auto`);
+        const wD=await wR.json();
+        const cur=wD.current;
+        const temp=cur.temperature_2m, hum=cur.relative_humidity_2m, fl=cur.apparent_temperature, wc=cur.weather_code, ws=cur.wind_speed_10m;
+        const uv=cur.uv_index||(wD.daily?.uv_index_max?.[0])||5;
+        const wi=getWeatherIcon(wc), wd=getWeatherDesc(wc), dr=getDressingInfo(temp,wc), uvInfo=getUVInfo(uv), mu=getMusic(wc,temp);
+        const bg=document.getElementById('bgOverlay');
+        bg.className='bg-overlay '+getBgClass(wc);
+        if([2,3,45,48].includes(wc)) createClouds(); else document.getElementById('clouds').innerHTML='';
+        content.innerHTML=`<div class="weather-grid">
+          <div class="card main-weather"><div class="city-name">${name}, ${country}</div><div class="weather-desc">${wi} ${wd}</div><div class="temperature">${Math.round(temp)}<span>°C</span></div><div class="feels-like">体感温度 ${Math.round(fl)}°C</div></div>
+          <div class="card"><div class="card-title"><span class="icon">📊</span>详细信息</div><div class="detail-item"><span class="detail-label">湿度</span><span class="detail-value">${hum}%</span></div><div class="detail-item"><span class="detail-label">风速</span><span class="detail-value">${ws} km/h</span></div><div class="detail-item"><span class="detail-label">紫外线指数</span><span class="detail-value">${uv.toFixed(1)}</span></div></div>
+          <div class="card"><div class="card-title"><span class="icon">👔</span>穿衣指数</div><div class="dressing-content"><div class="dressing-icon">${dr.icon}</div><div class="dressing-text">${dr.text}</div><div class="dressing-suggestion">${dr.sug}</div></div></div>
+          <div class="card"><div class="card-title"><span class="icon">☀️</span>紫外线指数</div><div class="uv-content"><div class="uv-level ${uvInfo.level}">${uvInfo.text}</div><div class="uv-suggestion">${uvInfo.sug}</div></div></div>
+          <div class="card"><div class="card-title"><span class="icon">🎵</span>音乐推荐</div><div class="music-content"><div class="music-icon">${mu.icon}</div><div class="music-name">${mu.name}</div><div class="music-artist">${mu.art}</div><div class="music-suggestions">推荐：${mu.songs.join(' · ')}</div></div></div>
+        </div>`;
+      } catch(e) {
+        content.innerHTML='<div class="error-msg"><div class="icon">😢</div><p>未找到该城市，请尝试其他名称</p></div>';
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded',()=>{
+      document.getElementById('cityInput').value='Beijing';
+      searchWeather();
+    });
+  </script>
+</body>
+</html>
